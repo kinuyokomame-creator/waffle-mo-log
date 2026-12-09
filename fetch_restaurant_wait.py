@@ -70,6 +70,24 @@ def current_status(facility, now):
     return "営業時間外" if hours else "情報なし"
 
 
+def business_hours(facility, now):
+    """対象日の公式営業時間。空欄や別日しかない場合は推測しない。"""
+    ymd=now.strftime('%Y%m%d')
+    entries=[h for h in (facility.get('operatingHours') or []) if h.get('OperatingHoursFromDate')==ymd]
+    status=facility.get('FacilityStatus') or ''
+    if status in ('中止','休止','運営・公演中止'): return '休止'
+    periods=[]
+    for h in entries:
+        start,end=to_min(h.get('OperatingHoursFrom')),to_min(h.get('OperatingHoursTo'))
+        if start is None or end is None or not 0<=start<end<=1440: continue
+        if h.get('OperatingStatus') in ('中止','休止','運営・公演中止'): continue
+        periods.append((start,end))
+    if not periods:
+        if entries and all(h.get('OperatingStatus') in ('中止','休止','運営・公演中止') for h in entries): return '休止'
+        return None
+    return '／'.join(f'{a//60}:{a%60:02}〜{b//60}:{b%60:02}' for a,b in sorted(set(periods)))
+
+
 def normalize(facility, now):
     """1店分を、シートの1マスに入れる値へまとめる。待ち時間は数値、それ以外は短い文字。"""
     lo, hi = facility.get("StandbyTimeMin"), facility.get("StandbyTimeMax")
@@ -83,6 +101,7 @@ def normalize(facility, now):
         "name": facility.get("FacilityName") or "",
         "value": value,
         "updated": facility.get("UpdateTime") or "",
+        "hoursDisplay": business_hours(facility, now),
     }
 
 
